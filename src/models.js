@@ -44,9 +44,10 @@ export function makeGlove(color, side, hurt = { value: 0 }) {
   const holder = new THREE.Group(), bone = new THREE.Group();
   bone.name = 'mixamorig' + (side < 0 ? 'Left' : 'Right') + 'Hand';   // only a label the glove builder looks for
   holder.add(bone);
-  const [mesh] = addGloves(holder, { glove: color, trim: 0xffffff });
-  mesh.material = new THREE.MeshStandardMaterial({ color, roughness: 0.45 });   // solid, so the gloves stand out from the grid
+  const [mesh] = addGloves(holder, { glove: color, trim: 0xf2f2f2 });   // solid leather with laces, cuff and thumb
   mesh.scale.setScalar(0.0112);
+  const cap = new THREE.Mesh(new THREE.CircleGeometry(4.3, 28), new THREE.MeshBasicMaterial({ color: 0x0a0d14, side: THREE.DoubleSide }));
+  cap.rotation.x = Math.PI / 2; cap.position.y = -7.2; mesh.add(cap);      // close the open end of the cuff
   return { holder, bone, mesh };
 }
 
@@ -111,8 +112,8 @@ export class Boxer {
       const s = a.s, isLead = i === lead;
       const sh = chest.clone().add(V(s * 0.2, 0.03, -Math.sin(twist) * s * 0.18));
       const high = f.guard !== 'low';
-      let hand = head.clone().add(V(s * 0.1, -0.13, isLead ? 0.27 : 0.17)), pole = V(s * 0.45, -1, -0.15);
-      if (f.guard === 'high') hand = head.clone().add(V(s * 0.085, -0.03, 0.17)), pole = V(s * 0.1, -1, 0.1);
+      let hand = head.clone().add(V(s * 0.17, -0.34, isLead ? 0.31 : 0.22)), pole = V(s * 0.45, -1, -0.15);   // resting: face open
+      if (f.guard === 'high') hand = head.clone().add(V(s * 0.07, -0.05, 0.2)), pole = V(s * 0.05, -1, 0.15);   // block: face covered
       if (!high) hand = chest.clone().add(V(s * 0.12, -0.14, 0.2)), pole = V(s * 0.3, -1, -0.5);
       const mine = punching && (act.kind === 'jab' || act.kind === 'hook' || act.kind === 'upper' ? isLead : !isLead);
       if (mine) {
@@ -126,12 +127,20 @@ export class Boxer {
         if (hook) { hand.x += s * 0.34 * Math.max(arc, ext * 0.35); pole = V(s, 0.15, -0.2); }
         if (up) hand.y -= 0.3 * arc;
       }
+      // the hands glide between poses; a punch goes exactly where it is aimed
+      const off = hand.clone().sub(head);
+      if (!a.off) a.off = off.clone(); else a.off.lerp(off, mine ? 1 : Math.min(1, dt * 18));
+      hand = head.clone().add(a.off);
       const reach = mine ? 1.12 : 1;
       const [elbow, end] = ik(sh, hand, 0.31 * reach, 0.33 * reach, pole);
       between(a.up, sh, elbow); between(a.fore, elbow, end);
       const dir = end.clone().sub(elbow).normalize();
       a.glove.holder.position.copy(end).addScaledVector(dir, -0.03);
-      a.glove.bone.quaternion.setFromUnitVectors(UP, dir);
+      const t = mine ? ext : 0, thumb = V(-s * (0.5 + 0.5 * t), 0.2, t - 1);
+      thumb.addScaledVector(dir, -thumb.dot(dir)).normalize();
+      const x = thumb.multiplyScalar(-s);                               // the thumb is on -x of a left glove, +x of a right one
+      a.glove.bone.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, dir, x.clone().cross(dir)));
+      a.glove.mesh.material.emissive.setHex(f.guard ? 0x8a6a00 : 0x000000);   // gloves light up gold while he blocks
       this.glovePos[i].copy(end).addScaledVector(dir, 0.07);
     });
 

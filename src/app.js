@@ -28,14 +28,15 @@ const opp = new Boxer(scene, 0xff5346);
 
 const hands = [0, 1].map(i => {
   const side = i ? 'right' : 'left';
-  const grip = renderer.xr.getControllerGrip(i); offset.add(grip);
+  const grip = renderer.xr.getController(i); offset.add(grip);      // pointing space: -z forwards, y up
   const g = makeGlove(0x4f9dff, i ? 1 : -1);
   grip.add(g.holder);
-  g.bone.rotation.x = -Math.PI / 2;      // knuckles point where the controller points
-  g.holder.position.set(0, 0, 0.04);
+  const t = i ? 1 : -1;                  // knuckles forwards, thumb on top, palm facing inwards
+  g.bone.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, t, 0), V(0, 0, -1), V(-t, 0, 0)));
+  g.holder.position.set(0, 0, 0.09);
   const h = { i, side, grip, glove: g, source: null, pos: V(0, 0, 0), prev: V(0, 0, 0), vel: V(0, 0, 0), swing: null, cool: 0, buttons: [] };
   grip.position.set(i ? 0.18 : -0.18, 1.35, -0.3);
-  const c = renderer.xr.getController(i); offset.add(c);
+  const c = grip;
   c.addEventListener('connected', e => {
     h.source = e.data; h.side = e.data.handedness === 'right' ? 'right' : 'left';
     const want = h.side === 'right' ? 1 : -1;
@@ -300,6 +301,11 @@ function rules(dt) {
     const g = guardNow(); inp.block = !!g; inp.low = g === 'low';
     stepFighter(p, e, inp, dt);
     const ai = window.__noai ? NONE() : aiInput(e, p, dt);
+    // He cannot hide behind a block for long: after about a second the gloves come down and stay down, so there is a face to hit.
+    G.openT = Math.max(0, (G.openT || 0) - dt);
+    if (ai.block && !G.openT) { G.blockT = (G.blockT || 0) + dt; if (G.blockT > 0.9) { G.openT = 1.6; G.blockT = 0; } }
+    else if (!ai.block) G.blockT = 0;
+    if (G.openT) ai.block = false;
     stepFighter(e, p, ai, dt);
     if (e.act && e.act.type === 'punch' && !e.act.aim && e.act.t > e.act.tm.wind * 0.45) e.act.aim = head.clone();   // it commits part way through the wind up
     orbitStep(p, e, dt); separate(p, e);
