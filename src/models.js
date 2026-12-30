@@ -34,7 +34,7 @@ const THIGH = limbGeo([[0, 0.001, TR], [0.04, 0.098, TR], [0.5, 0.102, TR], [0.5
 const SHIN = limbGeo([[0, 0.057], [0.28, 0.068], [0.5, 0.05], [0.505, 0.054, WH], [0.55, 0.054, WH], [0.555, 0.053, BOOT], [0.8, 0.046, BOOT], [1, 0.05, BOOT]]);
 const NECK = limbGeo([[0, 0.064], [0.5, 0.058], [1, 0.06]], 16);
 // torso from the hips (0) to the base of the neck (1); radii in metres, squashed front to back when placed
-const TORSO = limbGeo([[0, 0.001], [0.02, 0.125], [0.15, 0.127], [0.3, 0.122], [0.42, 0.128], [0.55, 0.158], [0.68, 0.186], [0.8, 0.196], [0.88, 0.185], [0.94, 0.12], [1, 0.064]], 40);
+const TORSO = limbGeo([[0, 0.001], [0.02, 0.125], [0.15, 0.127], [0.3, 0.122], [0.42, 0.128], [0.55, 0.158], [0.68, 0.186], [0.8, 0.196], [0.88, 0.187], [0.94, 0.14], [1, 0.068]], 40);   // shoulders rise high: little neck shows
 const HIPS = limbGeo([[-0.15, 0.001, TR], [-0.14, 0.125, TR], [-0.02, 0.152, TR], [0.07, 0.14, TR], [0.075, 0.143, WH], [0.135, 0.138, WH], [0.136, 0.12, TR], [0.137, 0.001, TR]], 28);
 const JOINT = ball(1), SHOE = ball(1, BOOT);
 
@@ -148,7 +148,7 @@ export class Boxer {
     this.fall += ((f.act && f.act.type === 'down' ? 1 : 0) - this.fall) * Math.min(1, dt * 5);
     const H = Math.max(1.3, eye), j = this.jolt;
     const hip = V(sway * 0.4, H * 0.56 - drop * 0.6 + bob, -0.02);
-    const chest = V(sway * 0.8 + j.x * 0.3, H - 0.31 - drop + bob + j.y * 0.5, lean * 0.6 + j.z * 0.3);
+    const chest = V(sway * 0.8 + j.x * 0.3, H - 0.245 - drop + bob + j.y * 0.5, lean * 0.6 + j.z * 0.3);
     const head = V(sway + j.x, H - 0.03 - drop + bob + j.y * 0.4, lean + 0.03 + j.z);
     const base = chest.clone().add(V(0, 0.1, 0));                 // the base of the neck
     between(this.torso, hip, base);
