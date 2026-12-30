@@ -34,7 +34,7 @@ const THIGH = limbGeo([[0, 0.001, TR], [0.04, 0.098, TR], [0.5, 0.102, TR], [0.5
 const SHIN = limbGeo([[0, 0.057], [0.28, 0.068], [0.5, 0.05], [0.505, 0.054, WH], [0.55, 0.054, WH], [0.555, 0.053, BOOT], [0.8, 0.046, BOOT], [1, 0.05, BOOT]]);
 const NECK = limbGeo([[0, 0.064], [0.5, 0.058], [1, 0.06]], 16);
 // torso from the hips (0) to the base of the neck (1); radii in metres, squashed front to back when placed
-const TORSO = limbGeo([[0, 0.001], [0.02, 0.125], [0.15, 0.127], [0.3, 0.122], [0.42, 0.128], [0.55, 0.158], [0.68, 0.186], [0.8, 0.196], [0.88, 0.187], [0.94, 0.14], [1, 0.068]], 40);   // shoulders rise high: little neck shows
+const TORSO = limbGeo([[0, 0.001], [0.02, 0.125], [0.15, 0.127], [0.3, 0.122], [0.42, 0.128], [0.55, 0.158], [0.68, 0.186], [0.8, 0.198], [0.87, 0.196], [0.92, 0.165], [0.96, 0.115], [1, 0.07]], 40);   // shoulders rise high: little neck shows
 const HIPS = limbGeo([[-0.15, 0.001, TR], [-0.14, 0.125, TR], [-0.02, 0.152, TR], [0.07, 0.14, TR], [0.075, 0.143, WH], [0.135, 0.138, WH], [0.136, 0.12, TR], [0.137, 0.001, TR]], 28);
 const JOINT = ball(1), SHOE = ball(1, BOOT);
 
@@ -162,7 +162,7 @@ export class Boxer {
 
     this.arm.forEach((a, i) => {
       const s = a.s, isLead = i === lead;
-      const sh = chest.clone().add(V(s * 0.215, 0.03, -Math.sin(twist) * s * 0.18));
+      const sh = chest.clone().add(V(s * 0.2, 0.012, -Math.sin(twist) * s * 0.18));
       const high = f.guard !== 'low';
       let hand = head.clone().add(V(s * 0.17, -0.34, isLead ? 0.31 : 0.22)), pole = V(s * 0.45, -1, -0.15);   // resting: face open
       if (f.guard === 'high') hand = head.clone().add(V(s * 0.07, -0.05, 0.2)), pole = V(s * 0.05, -1, 0.15);   // block: face covered
@@ -186,7 +186,9 @@ export class Boxer {
       const reach = mine ? 1.12 : 1;
       const [elbow, end] = ik(sh, hand, 0.31 * reach, 0.33 * reach, pole);
       between(a.up, sh, elbow); between(a.fore, elbow, end);
-      a.delt.position.copy(sh).add(V(s * 0.012, -0.01, 0)); a.delt.scale.set(0.08, 0.085, 0.08); a.elbow.position.copy(elbow); a.elbow.scale.setScalar(0.05);
+      // the shoulder muscle: a long cap lying along the upper arm, its top sunk into the slope of the shoulder
+      const ad = elbow.clone().sub(sh).normalize();
+      a.delt.position.copy(sh).addScaledVector(ad, 0.06).add(V(s * 0.006, 0, 0)); a.delt.quaternion.setFromUnitVectors(UP, ad); a.delt.scale.set(0.074, 0.112, 0.08); a.elbow.position.copy(elbow); a.elbow.scale.setScalar(0.05);
       const dir = end.clone().sub(elbow).normalize();
       a.glove.holder.position.copy(end).addScaledVector(dir, -0.03);
       const t = mine ? ext : 0, thumb = V(-s * (0.5 + 0.5 * t), 0.2, t - 1);
