@@ -17,26 +17,26 @@ function skull(a, b) {
   const d = Math.min(1, Math.max(0, -y / 11.6));                 // 0 at eye level, 1 under the chin
   const front = sst(-0.35, 0.45, uz);
   z += 3.6 * d * d * front;                                      // the lower face comes forward: jaw and chin
-  x *= 1 + 0.10 * g1(d - 0.62, 0.3) * sst(-0.2, 0.5, uz);        // a squarer jaw
+  x *= 1 + 0.17 * g1(d - 0.62, 0.3) * sst(-0.2, 0.5, uz);        // a squarer jaw
   x *= 1 - 0.06 * g1(y - 4.5, 3.0) * sst(0.2, 0.8, uz);          // temples
   if (uz > 0) {
     const m = sst(0.1, 0.5, uz), ax = Math.abs(x);
     let h = 0;
-    h += 0.42 * g1(y - 2.0, 1.05) * (1 - 0.35 * g1(x, 1.1)) * sst(7.0, 4.5, ax);      // brow ridge
+    h += 0.80 * g1(y - 2.0, 1.15) * (1 - 0.35 * g1(x, 1.1)) * sst(7.0, 4.5, ax);      // brow ridge
     h -= 1.05 * g2(ax - 3.2, 1.75, y - 0.15, 1.05);                                    // eye sockets
     h += 0.50 * g2(ax - 3.2, 1.25, y, 0.62);                                           // eyeballs under the lids
     h += 0.55 * g2(ax - 5.0, 1.7, y + 2.3, 1.6);                                       // cheekbones
-    h -= 0.25 * g2(ax - 4.2, 1.6, y + 6.2, 1.8);                                       // hollow of the cheeks
+    h -= 0.42 * g2(ax - 4.2, 1.6, y + 6.2, 1.8);                                       // hollow of the cheeks
     // nose: a ridge that grows from the bridge down to the tip, then stops sharply
-    const t = Math.min(1, Math.max(0, (1.4 - y) / 5.6)), ht = 0.35 + 1.35 * Math.pow(t, 1.3), wd = 0.85 + 0.80 * t;
+    const t = Math.min(1, Math.max(0, (1.4 - y) / 5.6)), ht = 0.5 + 0.95 * Math.pow(t, 1.3), wd = 0.92 + 0.72 * t;
     const below = y < -4.2 ? g1(y + 4.2, 0.75) : 1, above = y > 1.4 ? g1(y - 1.4, 1.6) * 0.6 : 1;
-    h += ht * Math.exp(-Math.pow(ax / wd, 2.6)) * below * above;
+    h += ht * Math.exp(-Math.pow(Math.abs(x - 0.45 * g1(y + 1.6, 1.6)) / wd, 2.6)) * below * above + 0.3 * g2(x - 0.25, 0.8, y + 0.7, 0.8);   // broken more than once
     h += 0.55 * g2(ax, 1.15, y + 3.9, 0.9);                                             // a rounded tip
     h += 0.75 * g2(ax - 1.6, 0.75, y + 4.25, 0.65);                                   // nostril wings
     h += 0.50 * g2(x, 2.5, y + 6.35, 0.50) + 0.55 * g2(x, 2.1, y + 7.65, 0.55);       // lips
     h -= 0.30 * g2(x, 2.9, y + 7.0, 0.20);                                             // the line between them
     h -= 0.30 * g2(x, 2.0, y + 8.9, 0.6);                                              // dip under the lower lip
-    h += 0.45 * g2(x, 2.4, y + 10.2, 1.3);                                             // chin
+    h += 0.62 * g2(x, 2.6, y + 10.2, 1.3);                                             // chin
     z += h * m;
   }
   return [x, y, z];
@@ -116,7 +116,7 @@ function geometries(boneIndex) {
   if (GEO) return GEO;
   const H = Math.PI / 2, head = { pos: [], nor: [], tint: [], idx: [] }, hair = { pos: [], nor: [], tint: [], idx: [] };
   // the grid's seam is at the back of the head
-  surface(skull, 220, 150, -Math.PI, Math.PI, -H, H, [0, 0, 0], head, [14, 11]);
+  surface(skull, 160, 116, -Math.PI, Math.PI, -H, H, [0, 0, 0], head, [14, 11]);
   surface(ear(1), 28, 22, -Math.PI, Math.PI, -H, H, [8.2, -1.1, -1.3], head, [4, 3]);
   surface(ear(-1), 28, 22, -Math.PI, Math.PI, -H, H, [-8.2, -1.1, -1.3], head, [4, 3]);
   surface(skull, 110, 60, -Math.PI, Math.PI, -0.75, H, [0, 0, 0], hair);
@@ -139,10 +139,15 @@ function faceTexture(team) {
     c.fillStyle = gr; c.beginPath(); c.arc(0, 0, 1, 0, 6.3); c.fill(); c.restore();
   };
   // soft shadows first
-  blob(0, -8.6, 5.6, 3.6, mixc(skin, hairc, 0.6), 0.16);                 // a faint shaved beard area
+  blob(0, -8.6, 5.6, 3.6, mixc(skin, hairc, 0.6), 0.26);
+  for (let i = 0; i < 3800; i++) {                                       // stubble
+    const sx = (((i * 0.6180339) % 1) - 0.5) * 12.4, sy = -11.6 + ((i * 0.754877) % 1) * 7.2;
+    if ((Math.abs(sx) < 2.7 && sy > -8.15 && sy < -6.25) || Math.abs(sx) > 6.2 - 0.25 * (sy + 11.6) * 0 - Math.max(0, sy + 7) * 0.9) continue;
+    c.fillStyle = rgba(hairc, 0.2 + 0.25 * ((i * 0.3247) % 1)); c.fillRect(X(sx), Y(sy), 1.6, 2.2);
+  }                 // a faint shaved beard area
   blob(0, -5.6, 2.6, 1.0, mixc(skin, hairc, 0.6), 0.14);
   [-1, 1].forEach(s => {
-    blob(s * 3.1, 0.35, 2.3, 1.35, shade, 0.34);                         // eye socket
+    blob(s * 3.1, 0.35, 2.3, 1.35, shade, 0.5); blob(s * 3.2, -1.15, 1.7, 0.5, shade, 0.26);                         // eye socket
     blob(s * 1.55, -0.3, 0.9, 2.2, shade, 0.16);                         // side of the nose
     blob(s * 1.95, -4.6, 0.75, 0.7, shade, 0.22);                        // crease round the nostril wing
     blob(s * 3.3, -6.2, 0.8, 2.0, shade, 0.07);                          // line from nose to mouth corner
@@ -154,15 +159,15 @@ function faceTexture(team) {
     c.save(); c.lineCap = 'round';
     for (let i = 0; i < 170; i++) {
       const t = (i * 0.6180339) % 1, r = (i * 0.754877) % 1, bx = 1.15 + 4.2 * t;
-      const mid = 1.78 + 0.55 * Math.sin(Math.min(1, t * 1.25) * 1.9) - 0.42 * t * t, thick = 0.26 * (1 - 0.62 * t * t) * (t < 0.08 ? 0.6 + 5 * t : 1);
+      const mid = 1.66 - 0.36 * (1 - t) * (1 - t) + 0.55 * Math.sin(Math.min(1, t * 1.25) * 1.9) - 0.42 * t * t, thick = 0.26 * (1 - 0.62 * t * t) * (t < 0.08 ? 0.6 + 5 * t : 1);
       const by = mid + (r - 0.5) * 2 * thick, ln = 0.34, an = 0.5 - 0.75 * t;
-      c.strokeStyle = rgba(hairc, 0.42); c.lineWidth = 2.2;
+      c.strokeStyle = rgba(hairc, 0.6); c.lineWidth = 2.6;
       c.beginPath(); c.moveTo(X(s * bx), Y(by)); c.lineTo(X(s * (bx + ln * Math.cos(an))), Y(by + ln * Math.sin(an))); c.stroke();
     }
     c.restore();
     // eye
     const ex = s * 3.2, xi = s * 1.85, xo = s * 4.55, yi = -0.12, yo = 0.10;
-    const almond = () => { c.beginPath(); c.moveTo(X(xi), Y(yi)); c.quadraticCurveTo(X(ex - s * 0.25), Y(0.92), X(xo), Y(yo)); c.quadraticCurveTo(X(ex + s * 0.1), Y(-0.78), X(xi), Y(yi)); };
+    const almond = () => { c.beginPath(); c.moveTo(X(xi), Y(yi)); c.quadraticCurveTo(X(ex - s * 0.25), Y(0.72), X(xo), Y(yo)); c.quadraticCurveTo(X(ex + s * 0.1), Y(-0.78), X(xi), Y(yi)); };
     c.save(); almond(); c.clip();
     c.fillStyle = 'rgb(214,206,196)'; c.fillRect(X(-8), Y(2), CW, 4 * PX);
     blob(xi, 0, 0.9, 0.9, [120, 80, 70], 0.35); blob(xo, 0, 0.9, 0.9, [90, 70, 62], 0.4);
@@ -176,7 +181,7 @@ function faceTexture(team) {
     c.restore();
     c.lineCap = 'round';
     c.strokeStyle = rgba(hex(team.skin, 0.12), 0.95); c.lineWidth = 4.6;      // upper lid and lashes
-    c.beginPath(); c.moveTo(X(xi), Y(yi)); c.quadraticCurveTo(X(ex - s * 0.25), Y(0.92), X(xo), Y(yo)); c.stroke();
+    c.beginPath(); c.moveTo(X(xi), Y(yi)); c.quadraticCurveTo(X(ex - s * 0.25), Y(0.72), X(xo), Y(yo)); c.stroke();
     c.strokeStyle = rgba(shade, 0.55); c.lineWidth = 2;                         // lower lid
     c.beginPath(); c.moveTo(X(xo), Y(yo)); c.quadraticCurveTo(X(ex + s * 0.1), Y(-0.78), X(xi), Y(yi)); c.stroke();
     c.strokeStyle = rgba(shade, 0.4); c.lineWidth = 3;                          // fold of the upper lid
@@ -193,6 +198,14 @@ function faceTexture(team) {
   blob(0, -7.6, 1.2, 0.3, [255, 235, 225], 0.10);
   c.strokeStyle = rgba(hex(team.skin, 0.14), 0.9); c.lineWidth = 3; c.lineCap = 'round';
   c.beginPath(); c.moveTo(X(-2.5), Y(-7.0)); c.quadraticCurveTo(X(-1.0), Y(-7.02), X(0), Y(-7.1)); c.quadraticCurveTo(X(1.0), Y(-7.02), X(2.5), Y(-7.0)); c.stroke();
+  // the marks of a long career: frown lines, an old scar through one brow and another on the cheek
+  const stroke = (pts, col, al, w) => { c.strokeStyle = rgba(col, al); c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(pts[0]), Y(pts[1])); c.quadraticCurveTo(X(pts[2]), Y(pts[3]), X(pts[4]), Y(pts[5])); c.stroke(); };
+  const pale = mixc(skin, [255, 232, 220], 0.5);
+  stroke([-0.5, 2.7, -0.38, 2.1, -0.5, 1.5], shade, 0.4, 3); stroke([0.5, 2.7, 0.38, 2.1, 0.5, 1.5], shade, 0.4, 3);
+  stroke([-3.6, 4.5, 0, 4.9, 3.6, 4.5], shade, 0.2, 3); stroke([-3.2, 5.7, 0, 6.05, 3.2, 5.7], shade, 0.16, 3);
+  stroke([-3.5, 3.0, -3.3, 2.2, -3.7, 1.35], pale, 0.85, 4.5); stroke([-3.5, 3.0, -3.3, 2.2, -3.7, 1.35], shade, 0.25, 1.2);
+  stroke([4.9, -2.5, 4.3, -3.2, 3.7, -3.5], pale, 0.6, 3.5);
+  stroke([-0.5, -0.2, 0, -0.05, 0.6, -0.3], pale, 0.5, 3);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
@@ -205,7 +218,9 @@ float skNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
   return mix(mix(mix(skHash(i), skHash(i + vec3(1,0,0)), f.x), mix(skHash(i + vec3(0,1,0)), skHash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(skHash(i + vec3(0,0,1)), skHash(i + vec3(1,0,1)), f.x), mix(skHash(i + vec3(0,1,1)), skHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float skG(float dx, float sx, float dy, float sy) { return exp(-(dx * dx) / (sx * sx) - (dy * dy) / (sy * sy)); }
-uniform float uSweat; uniform float uWearF; uniform float uWearB; uniform float uSide; float gSkin = 1.0; float gGrain = 0.5; float gCloth = 0.7;
+uniform float uSweat; uniform float uWearF; uniform float uWearB; uniform float uSide; uniform float uLow;
+float skSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+float gBlood = 0.0; float gSkin = 1.0; float gGrain = 0.5; float gCloth = 0.7;
 `;
 function headMaterial(team, U) {
   const m = new THREE.MeshStandardMaterial({ color: team.skin, roughness: 0.6, metalness: 0 });
@@ -245,13 +260,25 @@ function headMaterial(team, U) {
         skin = mix(skin, skin * vec3(1.16, 0.66, 0.64), clamp(red, 0.0, 1.0) * 0.75);
         float br = smoothstep(0.3, 1.0, hurt) * front * (skG(ax - 3.4, 1.6, y + 0.95, 0.65) + 0.6 * skG(ax - 4.9, 1.4, y + 2.3, 1.0) + 0.5 * skG(ax - 3.5, 1.7, y - 0.9, 0.5)) * (0.55 + 0.9 * blotch);
         skin = mix(skin, skin * vec3(0.50, 0.30, 0.46), clamp(br, 0.0, 1.0) * 0.7);
-        vec2 ca = vec2(uSide * 3.3, 2.78), cb = vec2(uSide * 4.4, 2.58), pa = vHP.xy - ca, ba = cb - ca;
-        float cd = length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
-        skin = mix(skin, vec3(0.20, 0.012, 0.012), smoothstep(0.72, 0.9, uWearF) * (1.0 - smoothstep(0.04, 0.11, cd)) * front);
+        vec3 blood = vec3(0.16, 0.008, 0.008); float wob = (skNoise(vHP * 1.3) - 0.5), rag = 0.6 + 0.8 * skNoise(vHP * 9.0);
+        float c1 = smoothstep(0.26, 0.38, uWearF), c2 = smoothstep(0.48, 0.6, uWearF), c3 = smoothstep(0.7, 0.82, uWearF);
+        float d1 = skSeg(vHP.xy, vec2(uSide * 3.0, 2.85), vec2(uSide * 4.5, 2.5));          // on the brow
+        float d2 = skSeg(vHP.xy, vec2(-uSide * 4.9, 1.25), vec2(-uSide * 5.4, 0.2));        // the corner of the other eye
+        float d3 = skSeg(vHP.xy, vec2(-0.6, 1.25), vec2(0.5, 0.95));                        // the bridge of the nose
+        float d4 = skSeg(vHP.xy, vec2(uSide * 2.2, -1.5), vec2(uSide * 4.5, -1.95));        // under the eye, only when nearly beaten
+        float cut = max(max(c1 * (1.0 - smoothstep(0.05, 0.15 * rag, d1)), c2 * (1.0 - smoothstep(0.04, 0.13 * rag, d2))), max(c3 * (1.0 - smoothstep(0.035, 0.11 * rag, d3)), uLow * (1.0 - smoothstep(0.08, 0.24 * rag, d4))));
+        float sore = c1 * exp(-d1 * 2.2) + c2 * exp(-d2 * 2.4) + c3 * exp(-d3 * 2.6) + uLow * exp(-d4 * 1.8);
+        // blood runs down from the brow past the eye, and from the cut under the eye down the cheek
+        float l1 = 5.5 * c1 * smoothstep(0.35, 1.0, uWearF), t1 = 2.6 - y, l4 = 6.5 * uLow, t4 = -1.8 - y;
+        float run = (1.0 - smoothstep(0.05, 0.19 * rag, abs(vHP.x - uSide * (4.75 + 0.5 * wob)))) * step(0.0, t1) * (1.0 - smoothstep(l1 - 0.7, l1, t1)) * step(0.05, l1);
+        run = max(run, (1.0 - smoothstep(0.08, 0.27 * rag, abs(vHP.x - uSide * (3.4 + 0.9 * wob)))) * step(0.0, t4) * (1.0 - smoothstep(l4 - 0.9, l4, t4)) * step(0.05, l4));
+        skin = mix(skin, skin * vec3(1.2, 0.55, 0.52), clamp(sore, 0.0, 1.0) * 0.6 * front);
+        skin = mix(skin, blood * 1.5, run * 0.85 * front);
+        skin = mix(skin, blood, cut * front); gBlood = max(cut, run) * front;
         skin = mix(skin, uHairCol, 0.38 * smoothstep(-1.6, 0.0, vHair) * (1.0 - isEar));   // the scalp shows through at the faded edge
         diffuseColor.rgb = skin * vTint;
       }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.36 + 0.16 * gGrain, uSweat);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.36 + 0.16 * gGrain, uSweat), 0.18, gBlood);');
   };
   return m;
 }
@@ -278,4 +305,13 @@ export function addHead(src, team, U) {
     made.push(mesh);
   });
   return { head: made[0], hair: made[1] };
+}
+
+// A head on its own (no skeleton): the centre of the group is eye level, the nose points along +z. Sizes in metres.
+export function makeHead(team, U) {
+  const geo = geometries(0), g = new THREE.Group();
+  [[geo.head, headMaterial(team, U)], [geo.hair, hairMaterial(team)]].forEach(([ge, mat]) => {
+    const m = new THREE.Mesh(ge, mat); m.scale.setScalar(0.01); m.position.set(-HC[0] * 0.01, -HC[1] * 0.01, -HC[2] * 0.01); m.frustumCulled = false; g.add(m);
+  });
+  return g;
 }

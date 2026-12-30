@@ -1,29 +1,73 @@
 // Ring and wireframe boxers, all built in code. No downloaded models or animations.
 import * as THREE from 'three';
-import { wireMaterial } from './wire.js';
+import { makeHead, SKIN_GLSL } from './head.js';
 import { addGloves } from './glove.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
-// a tapered limb along +y from 0 to 1, with the grid attribute the wire material draws
-function limbGeo(profile, around = 14, rows = 10) {
+// Colours of the opponent: skin, hair, trunks, boots.
+export const TEAM = { skin: 0xb98562, hair: 0x15100c, trunks: 0xa01212, trim: 0xf2f2f2, boot: 0x15171b, glove: 0xb81a14 };
+const C = k => new THREE.Color(TEAM[k]);
+const SKIN = C('skin'), TR = C('trunks'), WH = C('trim'), BOOT = C('boot');
+
+// a limb turned on a lathe along +y. Each profile row is [height, radius, colour]; the colour is baked into the surface.
+function limbGeo(profile, around = 20) {
   const g = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(p[1], p[0])), around);
-  const uv = g.attributes.uv, grid = new Float32Array(uv.count * 2);
-  for (let i = 0; i < uv.count; i++) { grid[i * 2] = uv.getX(i) * around * 0.72; grid[i * 2 + 1] = uv.getY(i) * rows; }
-  g.setAttribute('aGrid', new THREE.BufferAttribute(grid, 2));
+  const n = g.attributes.position.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const c = profile[i % profile.length][2] || SKIN; col.set([c.r, c.g, c.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
   return g;
 }
-const UPPER = limbGeo([[0, 0.001], [0.03, 0.062], [0.2, 0.072], [0.55, 0.055], [0.95, 0.046], [1, 0.001]]);
-const FORE = limbGeo([[0, 0.001], [0.05, 0.05], [0.3, 0.056], [0.75, 0.04], [1, 0.034]]);
-const THIGH = limbGeo([[0, 0.001], [0.05, 0.085], [0.3, 0.09], [0.9, 0.058], [1, 0.001]]);
-const SHIN = limbGeo([[0, 0.001], [0.05, 0.055], [0.3, 0.065], [0.8, 0.042], [1, 0.045]]);
-const NECK = limbGeo([[0, 0.06], [1, 0.052]], 12, 3);
-// torso and head are lathes too, squashed front to back
-const TORSO = limbGeo([[0, 0.001], [0.01, 0.13], [0.12, 0.125], [0.3, 0.135], [0.5, 0.175], [0.57, 0.17], [0.62, 0.075], [0.63, 0.001]], 22, 12);
-const HIPS = limbGeo([[-0.12, 0.001], [-0.11, 0.13], [0.03, 0.15], [0.09, 0.133], [0.1, 0.001]], 22, 6);
-const HEAD = limbGeo([[-0.125, 0.001], [-0.115, 0.04], [-0.07, 0.072], [0, 0.095], [0.06, 0.092], [0.105, 0.06], [0.12, 0.001]], 20, 10);
+function ball(r, c = SKIN) {
+  const g = new THREE.SphereGeometry(r, 16, 12), n = g.attributes.position.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+const UPPER = limbGeo([[0, 0.066], [0.18, 0.076], [0.42, 0.077], [0.7, 0.062], [1, 0.05]]);
+const FORE = limbGeo([[0, 0.049], [0.2, 0.061], [0.5, 0.054], [0.8, 0.041], [1, 0.036]]);
+// thigh: loose satin shorts to just above the knee, then skin
+const THIGH = limbGeo([[0, 0.001, TR], [0.04, 0.098, TR], [0.5, 0.102, TR], [0.56, 0.104, WH], [0.61, 0.104, WH], [0.612, 0.08, TR], [0.615, 0.076], [0.9, 0.062], [1, 0.059]]);
+// shin: bare calf, then a laced boot
+const SHIN = limbGeo([[0, 0.057], [0.28, 0.068], [0.5, 0.05], [0.505, 0.054, WH], [0.55, 0.054, WH], [0.555, 0.053, BOOT], [0.8, 0.046, BOOT], [1, 0.05, BOOT]]);
+const NECK = limbGeo([[0, 0.064], [0.5, 0.058], [1, 0.06]], 16);
+// torso from the hips (0) to the base of the neck (1); radii in metres, squashed front to back when placed
+const TORSO = limbGeo([[0, 0.001], [0.02, 0.125], [0.15, 0.127], [0.3, 0.122], [0.42, 0.128], [0.55, 0.158], [0.68, 0.186], [0.8, 0.196], [0.88, 0.185], [0.94, 0.12], [1, 0.064]], 40);
+const HIPS = limbGeo([[-0.15, 0.001, TR], [-0.14, 0.125, TR], [-0.02, 0.152, TR], [0.07, 0.14, TR], [0.075, 0.143, WH], [0.135, 0.138, WH], [0.136, 0.12, TR], [0.137, 0.001, TR]], 28);
+const JOINT = ball(1), SHOE = ball(1, BOOT);
+
+// skin, cloth and boots share one material: tone variation, sweat sheen, and on the torso painted muscle and bruising
+function bodyMaterial(U, torso) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+  m.customProgramCacheKey = () => (torso ? 'torso' : 'limb');      // two different shaders from one function
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vP = position;` + (torso ? `
+      { float ax = abs(position.x), fr = smoothstep(0.0, 0.06, position.z);
+        transformed += normal * fr * 0.02 * exp(-pow((ax - 0.085) / 0.06, 2.0) - pow((position.y - 0.72) / 0.075, 2.0)); }` : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + SKIN_GLSL + 'varying vec3 vP;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { gGrain = skNoise(vP * 70.0); diffuseColor.rgb *= 0.94 + 0.12 * skNoise(vP * 16.0);` + (torso ? `
+        float ax = abs(vP.x), t = vP.y, front = smoothstep(0.0, 0.05, vP.z), sh = 0.0;
+        sh += 0.30 * skG(ax, 0.007, t - 0.52, 0.27);                                                   // centre line
+        float edge = 0.635 + 4.0 * (ax - 0.085) * (ax - 0.085);                                        // under the chest
+        sh += 0.42 * exp(-pow((t - edge) / 0.016, 2.0)) * smoothstep(0.008, 0.04, ax) * (1.0 - smoothstep(0.14, 0.175, ax));
+        float abw = 1.0 - smoothstep(0.05, 0.078, ax);
+        sh += 0.22 * abw * (exp(-pow((t - 0.37) / 0.008, 2.0)) + exp(-pow((t - 0.45) / 0.008, 2.0)) + exp(-pow((t - 0.53) / 0.008, 2.0)));
+        sh += 0.2 * skG(ax - 0.078, 0.008, t - 0.44, 0.13) + 0.6 * skG(ax, 0.008, t - 0.33, 0.012);
+        sh += 0.16 * skG(ax - 0.15, 0.02, t - 0.5, 0.12);                                              // ribs into the side
+        diffuseColor.rgb *= 1.0 - front * clamp(sh, 0.0, 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.36, 0.3), front * skG(ax - 0.1, 0.012, t - 0.69, 0.011));
+        float hurt = uWearB * front * (skG(ax - 0.115, 0.05, t - 0.47, 0.1) + 0.5 * skG(ax, 0.06, t - 0.42, 0.07)) * (0.5 + skNoise(vP * 28.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.6, 0.6), clamp(hurt, 0.0, 1.0) * 0.7);` : '') + `
+      }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.34 + 0.18 * gGrain, uSweat);');
+  };
+  return m;
+}
 
 const between = (mesh, a, b) => {
   mesh.position.copy(a);
@@ -40,7 +84,7 @@ function ik(root, target, l1, l2, pole) {
   return [root.clone().addScaledVector(d, a).addScaledVector(side, h), root.clone().addScaledVector(d, dist)];
 }
 
-export function makeGlove(color, side, hurt = { value: 0 }) {
+export function makeGlove(color, side) {
   const holder = new THREE.Group(), bone = new THREE.Group();
   bone.name = 'mixamorig' + (side < 0 ? 'Left' : 'Right') + 'Hand';   // only a label the glove builder looks for
   holder.add(bone);
@@ -53,18 +97,26 @@ export function makeGlove(color, side, hurt = { value: 0 }) {
 
 // Fighter space: +z towards the opponent, +x to the fighter's own left, y up from the floor.
 export class Boxer {
-  constructor(scene, color) {
+  constructor(scene) {
     this.root = new THREE.Group(); scene.add(this.root);
-    this.hurt = { value: 0 };
-    const mat = wireMaterial(color, this.hurt);
-    const trim = wireMaterial(0xffffff, this.hurt);
+    // damage shown on the skin: wear on the face and body (0 to 1), a cut under one eye when nearly beaten, sweat
+    this.U = { uSweat: { value: 0.2 }, uWearF: { value: 0 }, uWearB: { value: 0 }, uSide: { value: Math.random() < 0.5 ? -1 : 1 }, uLow: { value: 0 } };
+    this.dmg = { face: 0, body: 0, low: 0, sweat: 0.2 };
+    const mat = bodyMaterial(this.U, false);
     const part = (geo, m = mat) => { const x = new THREE.Mesh(geo, m); this.root.add(x); return x; };
-    this.torso = part(TORSO); this.hips = part(HIPS, trim); this.head = part(HEAD); this.neck = part(NECK);
-    this.arm = [1, -1].map(s => ({ s, up: part(UPPER), fore: part(FORE), glove: makeGlove(color, s > 0 ? -1 : 1, this.hurt) }));
+    this.torso = part(TORSO, bodyMaterial(this.U, true)); this.hips = part(HIPS); this.neck = part(NECK);
+    this.head = makeHead(TEAM, this.U); this.root.add(this.head);
+    this.arm = [1, -1].map(s => ({ s, up: part(UPPER), fore: part(FORE), delt: part(JOINT), elbow: part(JOINT), glove: makeGlove(TEAM.glove, s > 0 ? -1 : 1) }));
     this.arm.forEach(a => this.root.add(a.glove.holder));
-    this.leg = [1, -1].map(s => ({ s, thigh: part(THIGH, trim), shin: part(SHIN), foot: part(new THREE.BoxGeometry(0.1, 0.07, 0.25), new THREE.MeshBasicMaterial({ color, wireframe: true })) }));
+    this.leg = [1, -1].map(s => ({ s, thigh: part(THIGH), shin: part(SHIN), knee: part(JOINT), foot: part(SHOE) }));
     this.jolt = V(0, 0, 0); this.joltV = V(0, 0, 0); this.walk = 0; this.fall = 0;
     this.headPos = V(0, 1.65, 0); this.chest = V(0, 1.3, 0); this.glovePos = [V(0, 0, 0), V(0, 0, 0)];
+  }
+  // ease the marks in so nothing pops; now = true sets them at once (new fight, tests)
+  showDamage(dt, now) {
+    const k = now ? 1 : Math.min(1, dt * 1.2), U = this.U, d = this.dmg;
+    U.uWearF.value += (d.face - U.uWearF.value) * k; U.uWearB.value += (d.body - U.uWearB.value) * k;
+    U.uLow.value += (d.low - U.uLow.value) * (now ? 1 : Math.min(1, dt * 0.6)); U.uSweat.value += (d.sweat - U.uSweat.value) * k;
   }
   hit(kind, power, body) {
     const k = power ? 1.8 : 1;
@@ -98,19 +150,19 @@ export class Boxer {
     const hip = V(sway * 0.4, H * 0.56 - drop * 0.6 + bob, -0.02);
     const chest = V(sway * 0.8 + j.x * 0.3, H - 0.31 - drop + bob + j.y * 0.5, lean * 0.6 + j.z * 0.3);
     const head = V(sway + j.x, H - 0.03 - drop + bob + j.y * 0.4, lean + 0.03 + j.z);
-    between(this.torso, hip, chest.clone().add(V(0, 0.1, 0)));
-    this.torso.scale.y /= Math.max(0.3, chest.clone().add(V(0, 0.1, 0)).distanceTo(hip)) / 0.6;
-    this.torso.scale.x = 1.12; this.torso.scale.z = 0.72;
+    const base = chest.clone().add(V(0, 0.1, 0));                 // the base of the neck
+    between(this.torso, hip, base);
+    this.torso.scale.x = 1.08; this.torso.scale.z = 0.7;
     const twist = punching ? (act.kind === 'jab' || act.kind === 'hook' || act.kind === 'upper' ? -0.35 : 0.5) * leadS * ext : 0.28 * -leadS;
     this.torso.rotateY(twist);
-    this.hips.position.copy(hip); this.hips.scale.set(1.05, 1, 0.75);
-    between(this.neck, chest.clone().add(V(0, 0.08, 0)), head.clone().add(V(0, -0.07, 0)));
-    this.head.position.copy(head); this.head.scale.set(0.92, 1, 1.05);
+    this.hips.position.copy(hip); this.hips.scale.set(1.05, 1, 0.75); this.hips.rotation.y = twist;
+    between(this.neck, base.clone().add(V(0, -0.02, 0)), head.clone().add(V(0, -0.06, -0.01)));
+    this.head.position.copy(head);
     this.head.rotation.set(0.12 - j.z * 1.6, j.x * 2.5, -j.x * 1.2);
 
     this.arm.forEach((a, i) => {
       const s = a.s, isLead = i === lead;
-      const sh = chest.clone().add(V(s * 0.2, 0.03, -Math.sin(twist) * s * 0.18));
+      const sh = chest.clone().add(V(s * 0.215, 0.03, -Math.sin(twist) * s * 0.18));
       const high = f.guard !== 'low';
       let hand = head.clone().add(V(s * 0.17, -0.34, isLead ? 0.31 : 0.22)), pole = V(s * 0.45, -1, -0.15);   // resting: face open
       if (f.guard === 'high') hand = head.clone().add(V(s * 0.07, -0.05, 0.2)), pole = V(s * 0.05, -1, 0.15);   // block: face covered
@@ -134,6 +186,7 @@ export class Boxer {
       const reach = mine ? 1.12 : 1;
       const [elbow, end] = ik(sh, hand, 0.31 * reach, 0.33 * reach, pole);
       between(a.up, sh, elbow); between(a.fore, elbow, end);
+      a.delt.position.copy(sh).add(V(s * 0.012, -0.01, 0)); a.delt.scale.set(0.08, 0.085, 0.08); a.elbow.position.copy(elbow); a.elbow.scale.setScalar(0.05);
       const dir = end.clone().sub(elbow).normalize();
       a.glove.holder.position.copy(end).addScaledVector(dir, -0.03);
       const t = mine ? ext : 0, thumb = V(-s * (0.5 + 0.5 * t), 0.2, t - 1);
@@ -150,7 +203,8 @@ export class Boxer {
       const foot = V(l.s * 0.17, 0.07, fwd), top = hip.clone().add(V(l.s * 0.09, -0.06, 0));
       const [knee, end] = ik(top, foot, H * 0.26, H * 0.27, V(l.s * 0.2, 0, 1));
       between(l.thigh, top, knee); between(l.shin, knee, end);
-      l.foot.position.copy(end).add(V(0, -0.02, 0.05));
+      l.knee.position.copy(knee); l.knee.scale.setScalar(0.06);
+      l.foot.position.copy(end).add(V(0, -0.025, 0.06)); l.foot.scale.set(0.05, 0.045, 0.125);
     });
     this.root.rotation.order = 'YXZ'; this.root.rotation.x = -this.fall * 1.45;
     this.headPos.copy(head); this.chest.copy(chest);
@@ -160,8 +214,9 @@ export class Boxer {
 }
 
 export function buildRing(scene) {
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x303040, 2.2));
-  const lamp = new THREE.DirectionalLight(0xffffff, 1.4); lamp.position.set(1, 4, 2); scene.add(lamp);
+  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2420, 1.5));
+  const lamp = new THREE.DirectionalLight(0xfff1dd, 2.2); lamp.position.set(1.5, 5, 2); scene.add(lamp);
+  const fill = new THREE.DirectionalLight(0xbfd0ff, 0.7); fill.position.set(-2, 3, -3); scene.add(fill);
   scene.background = new THREE.Color(0x05070a);
   scene.fog = new THREE.Fog(0x05070a, 9, 24);
   const line = (w, h, d, color, x, y, z, ry = 0) => {

@@ -24,7 +24,7 @@ const rig = new THREE.Group(), offset = new THREE.Group();     // rig: where you
 rig.add(offset); offset.add(camera); scene.add(rig);
 camera.position.set(0, 1.65, 0);
 
-const opp = new Boxer(scene, 0xff5346);
+const opp = new Boxer(scene);
 
 const hands = [0, 1].map(i => {
   const side = i ? 'right' : 'left';
@@ -106,7 +106,7 @@ window.FX = {
   hit(f, o, info) {
     const s = info.power ? 1 : info.kind === 'jab' ? 0.4 : 0.7;
     thud(s, info.body ? 75 : 120);
-    if (o === G.e) opp.hit(info.kind, info.power, info.body);
+    if (o === G.e) { opp.hit(info.kind, info.power, info.body); if (info.body) opp.dmg.body = Math.min(1, opp.dmg.body + 0.1 * (0.5 + s)); }
     else { hurtFlash = Math.min(0.7, 0.25 + 0.4 * s); hands.forEach(h => buzz(h, s, 160)); }
   },
   block(f, o, info) { thud(0.25, 200); if (o === G.p) hands.forEach(h => buzz(h, info.perfect ? 0.9 : 0.5, 70)); else opp.hit('jab', false, true); },
@@ -140,6 +140,7 @@ function startFight() {
   G.e.stance = Math.random() < 0.25 ? 'southpaw' : 'orthodox';
   const b = randomBuild(); applyBuild(G.e, { style: b.style }); applyBuild(G.p, null);
   G.p.startFight(); G.e.startFight(); G.e.brain = newBrain(); G.e.isAI = true; G.p.isAI = false;
+  opp.dmg = { face: 0, body: 0, low: 0, sweat: 0.2 }; opp.U.uSide.value = Math.random() < 0.5 ? -1 : 1; opp.showDamage(0, true);
   G.roundT = T.roundSecs; G.state = 'intro'; G.introT = 1.8; G.result = ''; G.note.t = 0;
   G.banner = { text: 'ROUND 1', dur: 1.2, t: 0 }; bell();
 }
@@ -326,6 +327,13 @@ function frame(dt) {
   place(0);
   const aim = opp.root.worldToLocal(head.clone());
   opp.update(G.e, dt, G.time, aim, G.eye, G.state === 'fight' ? (G.e.x - before) / Math.max(dt, 0.001) / 100 : 0);
+  // his face shows the fight: marks build as his health goes, and never heal; nearly beaten opens a cut under one eye
+  if (G.state !== 'menu' && !window.__fixDamage) {
+    opp.dmg.face = Math.max(opp.dmg.face, Math.min(1, (100 - G.e.health) / 85));
+    if (G.e.health < 35) opp.dmg.low = 1;
+    if (G.state === 'fight') opp.dmg.sweat = Math.min(1, opp.dmg.sweat + dt / 70);
+  }
+  opp.showDamage(dt);
   hurtFlash = Math.max(0, hurtFlash - dt * 1.8);
   camera.getWorldPosition(head);
   flash.position.copy(head);
