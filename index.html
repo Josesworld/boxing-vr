@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boxing VR</title>
+<style>
+body{margin:0;background:#05070a;color:#e8edf5;font:16px system-ui,sans-serif;overflow:hidden}
+#view canvas{display:block}
+#panel{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(92vw,460px);background:#0e131cee;border:1px solid #2b3650;border-radius:14px;padding:14px 18px;text-align:center}
+h1{margin:0 0 6px;font-size:22px}
+button{font:bold 20px system-ui;padding:12px 30px;border:0;border-radius:10px;background:#ffd166;color:#111;cursor:pointer}
+button:disabled{background:#3a455c;color:#aab;cursor:default}
+ul{text-align:left;padding-left:18px;margin:10px 0 0;font-size:14px;line-height:1.5}
+</style></head><body>
+<div id="view"></div>
+<div id="panel"><h1>Boxing VR</h1><button id="enter" disabled>Checking for headset</button><div id="why"></div>
+<ul>
+<li>Clear a space, stand and hold your guard up, then press A or a trigger.</li>
+<li>Punch for real. Straight, hook or uppercut; aim low for the body.</li>
+<li>Block with gloves by your chin, or elbows in low. Move your head to slip.</li>
+<li>Left stick: walk in, out and circle.</li>
+</ul></div>
+<script src="config.js"></script><script src="fighter.js"></script><script src="ai.js"></script><script src="app.js"></script>
+</body></html>

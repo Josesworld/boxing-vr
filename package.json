@@ -1,0 +1,1 @@
+{"name":"boxing-vr","private":true,"scripts":{"build":"esbuild src/app.js --bundle --outfile=app.js --format=iife --minify"},"dependencies":{"three":"0.187.0"},"devDependencies":{"esbuild":"*"}}
