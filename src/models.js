@@ -29,42 +29,69 @@ function ball(r, c = SKIN) {
 const UPPER = limbGeo([[0, 0.066], [0.18, 0.076], [0.42, 0.077], [0.7, 0.062], [1, 0.05]]);
 const FORE = limbGeo([[0, 0.049], [0.2, 0.061], [0.5, 0.054], [0.8, 0.041], [1, 0.036]]);
 // thigh: loose satin shorts to just above the knee, then skin
-const THIGH = limbGeo([[0, 0.001, TR], [0.04, 0.098, TR], [0.5, 0.102, TR], [0.56, 0.104, WH], [0.61, 0.104, WH], [0.612, 0.08, TR], [0.615, 0.076], [0.9, 0.062], [1, 0.059]]);
+const THIGH = limbGeo([[0, 0.001, TR], [0.04, 0.098, TR], [0.5, 0.104, TR], [0.565, 0.106, TR], [0.57, 0.107, WH], [0.65, 0.108, WH], [0.652, 0.085, TR], [0.655, 0.076], [0.9, 0.062], [1, 0.059]]);
 // shin: bare calf, then a laced boot
 const SHIN = limbGeo([[0, 0.057], [0.28, 0.068], [0.5, 0.05], [0.505, 0.054, WH], [0.55, 0.054, WH], [0.555, 0.053, BOOT], [0.8, 0.046, BOOT], [1, 0.05, BOOT]]);
 const NECK = limbGeo([[0, 0.064], [0.5, 0.058], [1, 0.06]], 16);
 // torso from the hips (0) to the base of the neck (1); radii in metres, squashed front to back when placed
 const TORSO = limbGeo([[0, 0.001], [0.02, 0.125], [0.15, 0.127], [0.3, 0.122], [0.42, 0.128], [0.55, 0.158], [0.68, 0.186], [0.8, 0.198], [0.87, 0.196], [0.92, 0.165], [0.96, 0.115], [1, 0.07]], 40);   // shoulders rise high: little neck shows
-const HIPS = limbGeo([[-0.15, 0.001, TR], [-0.14, 0.125, TR], [-0.02, 0.152, TR], [0.07, 0.14, TR], [0.075, 0.143, WH], [0.135, 0.138, WH], [0.136, 0.12, TR], [0.137, 0.001, TR]], 28);
+// boxing trunks in one piece: a wide 10 cm waistband worn high, then loose satin hanging to mid thigh with a white hem
+const HIPS = limbGeo([[-0.275, 0.18, WH], [-0.238, 0.179, WH], [-0.234, 0.178, TR], [-0.1, 0.17, TR], [0, 0.157, TR], [0.05, 0.143, TR], [0.052, 0.146, WH], [0.15, 0.139, WH], [0.152, 0.12, TR], [0.153, 0.001, TR]], 40);
 const JOINT = ball(1), SHOE = ball(1, BOOT);
 
-// skin, cloth and boots share one material: tone variation, sweat sheen, and on the torso painted muscle and bruising
-function bodyMaterial(U, torso) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
-  m.customProgramCacheKey = () => (torso ? 'torso' : 'limb');      // two different shaders from one function
+// skin, cloth and boots share one material. kind: 'limb', 'torso' (sculpted chest and six pack, bruising) or 'trunks' (satin shorts).
+function bodyMaterial(U, kind) {
+  const torso = kind === 'torso', trunks = kind === 'trunks';
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: trunks ? THREE.DoubleSide : THREE.FrontSide });
+  m.customProgramCacheKey = () => kind;      // three different shaders from one function
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vP = position;` + (torso ? `
       { float ax = abs(position.x), fr = smoothstep(0.0, 0.06, position.z);
         transformed += normal * fr * 0.02 * exp(-pow((ax - 0.085) / 0.06, 2.0) - pow((position.y - 0.72) / 0.075, 2.0)); }` : ''));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + SKIN_GLSL + 'varying vec3 vP;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + SKIN_GLSL + 'varying vec3 vP; float gH = 0.0; float gRough = -1.0;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       { gGrain = skNoise(vP * 70.0); diffuseColor.rgb *= 0.94 + 0.12 * skNoise(vP * 16.0);` + (torso ? `
-        float ax = abs(vP.x), t = vP.y, front = smoothstep(0.0, 0.05, vP.z), sh = 0.0;
-        sh += 0.30 * skG(ax, 0.007, t - 0.52, 0.27);                                                   // centre line
-        float edge = 0.635 + 4.0 * (ax - 0.085) * (ax - 0.085);                                        // under the chest
-        sh += 0.42 * exp(-pow((t - edge) / 0.016, 2.0)) * smoothstep(0.008, 0.04, ax) * (1.0 - smoothstep(0.14, 0.175, ax));
+        float ax = abs(vP.x), t = vP.y, front = smoothstep(0.0, 0.05, vP.z);
+        // the shape of the muscles, as a height in metres (it bends the light, see below)
+        float edge = 0.632 + 4.0 * (ax - 0.085) * (ax - 0.085);                                        // the lower line of the chest
+        float pec = smoothstep(0.006, 0.03, ax) * (1.0 - smoothstep(0.15, 0.2, ax)) * smoothstep(edge - 0.004, edge + 0.03, t) * (1.0 - smoothstep(0.78, 0.9, t));
+        float col = smoothstep(0.004, 0.018, ax) * (1.0 - smoothstep(0.056, 0.076, ax)), rows = 0.0;
+        for (int i = 0; i < 3; i++) { float d = t - (0.41 + 0.08 * float(i)); rows += smoothstep(-0.04, -0.016, d) * (1.0 - smoothstep(0.016, 0.04, d)); }
+        float low = smoothstep(0.2, 0.24, t) * (1.0 - smoothstep(0.34, 0.37, t));                      // the long lower pair, under the navel
+        float obl = skG(ax - 0.115, 0.028, t - 0.45, 0.11) * (0.6 + 0.4 * sin(t * 95.0 + ax * 30.0));  // ribs and side muscle
+        float clav = exp(-pow((t - (0.925 - 0.22 * ax)) / 0.011, 2.0)) * smoothstep(0.015, 0.04, ax) * (1.0 - smoothstep(0.13, 0.18, ax));
+        gH = front * (0.016 * pec + 0.009 * col * (rows + 0.7 * low) + 0.004 * obl + 0.004 * clav);
+        // soft shadow in the grooves
+        float sh = 0.2 * skG(ax, 0.009, t - 0.5, 0.25) + 0.34 * exp(-pow((t - edge + 0.004) / 0.014, 2.0)) * smoothstep(0.008, 0.04, ax) * (1.0 - smoothstep(0.14, 0.18, ax));
         float abw = 1.0 - smoothstep(0.05, 0.078, ax);
-        sh += 0.22 * abw * (exp(-pow((t - 0.37) / 0.008, 2.0)) + exp(-pow((t - 0.45) / 0.008, 2.0)) + exp(-pow((t - 0.53) / 0.008, 2.0)));
-        sh += 0.2 * skG(ax - 0.078, 0.008, t - 0.44, 0.13) + 0.6 * skG(ax, 0.008, t - 0.33, 0.012);
-        sh += 0.16 * skG(ax - 0.15, 0.02, t - 0.5, 0.12);                                              // ribs into the side
+        for (int i = 0; i < 4; i++) sh += 0.13 * abw * exp(-pow((t - (0.37 + 0.08 * float(i))) / 0.007, 2.0));
+        sh += 0.18 * skG(ax - 0.078, 0.007, t - 0.44, 0.15) + 0.6 * skG(ax, 0.008, t - 0.33, 0.012);
         diffuseColor.rgb *= 1.0 - front * clamp(sh, 0.0, 0.6);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.36, 0.3), front * skG(ax - 0.1, 0.012, t - 0.69, 0.011));
+        diffuseColor.rgb *= 1.0 + 0.1 * front * (pec + col * rows - 0.5);                              // a little light on the raised muscle
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.36, 0.3), front * skG(ax - 0.1, 0.012, t - 0.67, 0.011));
         float hurt = uWearB * front * (skG(ax - 0.115, 0.05, t - 0.47, 0.1) + 0.5 * skG(ax, 0.06, t - 0.42, 0.07)) * (0.5 + skNoise(vP * 28.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.6, 0.6), clamp(hurt, 0.0, 1.0) * 0.7);` : '') + `
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.6, 0.6), clamp(hurt, 0.0, 1.0) * 0.7);` : '') + (trunks ? `
+        float ax = abs(vP.x), y = vP.y, band = step(0.052, y);
+        float fold = skNoise(vec3(atan(vP.x, vP.z) * 7.0, y * 4.0, 2.0));                              // loose satin hangs in folds
+        diffuseColor.rgb *= mix(0.8 + 0.4 * fold, 1.0, band);
+        gH = (1.0 - band) * 0.012 * fold;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), (1.0 - band) * (1.0 - smoothstep(0.022, 0.03, abs(vP.z))) * step(-0.232, y));   // side stripe
+        diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - band) * (1.0 - smoothstep(0.002, 0.007, ax));          // the seam down the middle
+        diffuseColor.rgb *= 1.0 - 0.4 * skG(ax, 0.035, y + 0.275, 0.13) * step(0.0, vP.z);             // shadow between the legs
+        diffuseColor.rgb *= 1.0 - 0.13 * band * step(0.5, fract(y * 105.0));                           // elastic rows on the waistband
+        float label = band * step(0.0, vP.z) * (1.0 - smoothstep(0.036, 0.04, ax)) * smoothstep(0.072, 0.076, y) * (1.0 - smoothstep(0.124, 0.128, y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${TR.r.toFixed(3)}, ${TR.g.toFixed(3)}, ${TR.b.toFixed(3)}), label);
+        gRough = mix(0.36, 0.7, band);` : '') + `
       }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.34 + 0.18 * gGrain, uSweat);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = gRough > 0.0 ? gRough : mix(roughnessFactor, 0.34 + 0.18 * gGrain, uSweat);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {  // bend the surface normal by the muscle height, so the light picks the muscles out
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1); vec3 grad = sign(det) * (dFdx(gH) * r1 + dFdy(gH) * r2);
+        normal = normalize(abs(det) * normal - 1.6 * grad);
+      }`);
   };
   return m;
 }
@@ -102,9 +129,9 @@ export class Boxer {
     // damage shown on the skin: wear on the face and body (0 to 1), a cut under one eye when nearly beaten, sweat
     this.U = { uSweat: { value: 0.2 }, uWearF: { value: 0 }, uWearB: { value: 0 }, uSide: { value: Math.random() < 0.5 ? -1 : 1 }, uLow: { value: 0 } };
     this.dmg = { face: 0, body: 0, low: 0, sweat: 0.2 };
-    const mat = bodyMaterial(this.U, false);
+    const mat = bodyMaterial(this.U, 'limb');
     const part = (geo, m = mat) => { const x = new THREE.Mesh(geo, m); this.root.add(x); return x; };
-    this.torso = part(TORSO, bodyMaterial(this.U, true)); this.hips = part(HIPS); this.neck = part(NECK);
+    this.torso = part(TORSO, bodyMaterial(this.U, 'torso')); this.hips = part(HIPS, bodyMaterial(this.U, 'trunks')); this.neck = part(NECK);
     this.head = makeHead(TEAM, this.U); this.root.add(this.head);
     this.arm = [1, -1].map(s => ({ s, up: part(UPPER), fore: part(FORE), delt: part(JOINT), elbow: part(JOINT), glove: makeGlove(TEAM.glove, s > 0 ? -1 : 1) }));
     this.arm.forEach(a => this.root.add(a.glove.holder));
@@ -155,7 +182,7 @@ export class Boxer {
     this.torso.scale.x = 1.08; this.torso.scale.z = 0.7;
     const twist = punching ? (act.kind === 'jab' || act.kind === 'hook' || act.kind === 'upper' ? -0.35 : 0.5) * leadS * ext : 0.28 * -leadS;
     this.torso.rotateY(twist);
-    this.hips.position.copy(hip); this.hips.scale.set(1.05, 1, 0.75); this.hips.rotation.y = twist;
+    this.hips.position.copy(hip); this.hips.scale.set(1.05, 1, 0.8); this.hips.rotation.y = twist * 0.5;
     between(this.neck, base.clone().add(V(0, -0.02, 0)), head.clone().add(V(0, -0.06, -0.01)));
     this.head.position.copy(head);
     this.head.rotation.set(0.12 - j.z * 1.6, j.x * 2.5, -j.x * 1.2);
